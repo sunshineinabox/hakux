@@ -110,6 +110,8 @@ jobs:
           path: |
             build/package/hakux-lr-${{ needs.version.outputs.version }}-aarch64.tar.gz
             build/package/hakux-lr-${{ needs.version.outputs.version }}-aarch64.tar.gz.sha256
+            build/package/hakux-${{ needs.version.outputs.version }}-standalone-aarch64
+            build/package/hakux-${{ needs.version.outputs.version }}-standalone-aarch64.sha256
           if-no-files-found: error
 
   # Build and test the x86-64 KVM core and DSP JIT in the amd64 image.
@@ -145,6 +147,8 @@ jobs:
           path: |
             build/package/hakux-lr-${{ needs.version.outputs.version }}-x86_64.tar.gz
             build/package/hakux-lr-${{ needs.version.outputs.version }}-x86_64.tar.gz.sha256
+            build/package/hakux-${{ needs.version.outputs.version }}-standalone-x86_64
+            build/package/hakux-${{ needs.version.outputs.version }}-standalone-x86_64.sha256
           if-no-files-found: error
 
   # Experimental Android core for RetroArch: build with the pinned NDK r29.

@@ -1,5 +1,25 @@
 # Changelog
 
+## linux-v0.39.1-rf.1 (RetroForge)
+
+hakuX-lr 0.39.1 with the standalone Linux front end back,
+for RetroForge.
+
+### What's new
+
+- **Standalone `hakux`** — Play without RetroArch: fullscreen through SDL3 and
+  Vulkan, sound through SDL audio, every gamepad as player 1, the title's
+  rumble on all of them. Options are the core's plus the picture's shape,
+  FXAA and upscaling. Released as `hakux-0.39.1-rf.1-standalone-aarch64`.
+- **Quick savestate** — `states=DIR` keeps one state per game; F5 loads it,
+  Shift+F5 saves it.
+- **Clean exit** — SIGTERM and Ctrl+Q stop the core and sync the hard disk
+  before the process ends. A title's relaunch and a state load start hakux
+  again in the same process.
+- **Its own log file** — The core's statistics (about 17 lines a second in a
+  game) go to `hakux.log` in the data directory, not the caller's stderr (a
+  session's journal); `HAKUX_LOG=stderr` keeps them there.
+
 ## linux-v0.39.1 (Linux ARM64, Linux x86-64, and Android ARM64)
 
 - **Older Intel hosts.** Linux x86-64 now falls back to software timestamp-counter scaling when KVM cannot scale the guest clock in hardware. Hardware scaling remains the default when available. [#325](https://github.com/portare-ch/hakuX-lr/pull/325) · [Updated hardware requirements](https://github.com/portare-ch/hakuX-lr/pull/326)
