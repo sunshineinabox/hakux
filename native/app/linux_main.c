@@ -25,6 +25,7 @@
  *   fxaa=0|1         FXAA over each frame
  *   upscale=bilinear|sgsr  how a frame smaller than the screen is scaled up
  *   states=DIR       the quick savestate: DIR/<disc name>/quick.hxs
+ *   scale720=1..3    the render scale of a title in 720p (scale= unless set)
  *   exitafter=S      leave after S seconds (tests)
  *
  * Every gamepad SDL opens is player 1's, merged: a handheld's own controls
@@ -53,6 +54,7 @@
 #include "native/hle/hle_native.h"
 #include "native/kernel/kernel.h"
 #include "native/state/save.h"
+#include "hw/xbox/hle/host.h"
 #include "hw/xbox/hle/vk/display.h"
 #include "hw/xbox/hle/vk/vkdev.h"
 
@@ -381,6 +383,7 @@ int main(int argc, char **argv)
     nc_options_init(&opt);
     nc_option(&opt, "version=" HAKUX_VERSION);   /* recorded in savestates */
     unsigned exit_after = 0;
+    int scale_720p = 0;                 /* 0: scale='s */
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (is_operand(a)) {
@@ -400,6 +403,8 @@ int main(int argc, char **argv)
             nc_present_set_upscale(!strcmp(a + 8, "sgsr") ? NC_UPSCALE_SGSR : NC_UPSCALE_BILINEAR);
         } else if (!strncmp(a, "states=", 7) && a[7]) {
             g_states = a + 7;
+        } else if (!strncmp(a, "scale720=", 9)) {
+            scale_720p = atoi(a + 9);
         } else if (!strncmp(a, "exitafter=", 10)) {
             exit_after = (unsigned)atoi(a + 10);
         } else {
@@ -408,6 +413,9 @@ int main(int argc, char **argv)
         }
     }
     nc_options_apply(&opt);
+    /* the HLE GPU has a scale of its own for 720p, 1x unless told: scale= is for
+     * every title here */
+    nc_hle_set_render_scale_720p(scale_720p > 0 ? scale_720p : hle_host_render_scale());
     nc_present_set_widescreen(opt.video >= 0 && (opt.video & NC_VIDEO_WIDESCREEN));
     nc_log("hakuX-linux", "hakuX %s: disc %s, data %s", HAKUX_VERSION, g_disc, data);
 

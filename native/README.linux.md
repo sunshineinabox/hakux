@@ -308,7 +308,8 @@ The data directory holds `hdd/` (the emulated hard disk: `Partition1` is the
 E: drive with the game saves), `cache/` (shader and pipeline caches) and
 `hakux.log`: the core's log goes there, the previous run's kept as
 `hakux.log.1`, unless stderr is a terminal or `HAKUX_LOG=stderr`. Options are the core's
-(`native/core/options.h`) plus `aspect=`, `fxaa=`, `upscale=`, `states=DIR`
+(`native/core/options.h`) plus `aspect=`, `fxaa=`, `upscale=`, `scale720=`
+(1-3, a 720p title's render scale; `scale=` unless set), `states=DIR`
 (the quick savestate, `DIR/<disc name>/quick.hxs`) and `exitafter=`. F5 loads
 the quick state, Shift+F5 saves it, Ctrl+Q leaves; SIGTERM leaves after the
 core halts and the hard disk is synced. A title's relaunch or a state load

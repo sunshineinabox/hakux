@@ -10,7 +10,8 @@ for RetroForge.
 - **Standalone `hakux`** — Play without RetroArch: fullscreen through SDL3 and
   Vulkan, sound through SDL audio, every gamepad as player 1, the title's
   rumble on all of them. Options are the core's plus the picture's shape,
-  FXAA and upscaling. Released as `hakux-0.39.1-rf.1-standalone-aarch64`.
+  FXAA, upscaling and a render scale for 720p titles (`scale720=`, else
+  `scale=`). Released as `hakux-0.39.1-rf.1-standalone-aarch64`.
 - **Quick savestate** — `states=DIR` keeps one state per game; F5 loads it,
   Shift+F5 saves it.
 - **Clean exit** — SIGTERM and Ctrl+Q stop the core and sync the hard disk
