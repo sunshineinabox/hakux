@@ -13,7 +13,7 @@ for RetroForge.
   FXAA, upscaling and a render scale for 720p titles (`scale720=`, else
   `scale=`). Released as `hakux-0.39.1-rf.1-standalone-aarch64`.
 - **Quick savestate** — `states=DIR` keeps one state per game; F5 loads it,
-  Shift+F5 saves it.
+  Shift+F5 saves it. A state is checked in full before the running game stops.
 - **Clean exit** — SIGTERM and Ctrl+Q stop the core and sync the hard disk
   before the process ends. A title's relaunch and a state load start hakux
   again in the same process.

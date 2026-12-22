@@ -530,7 +530,10 @@ int main(int argc, char **argv)
         if (load) {
             char path[PATH_MAX];
             if (state_path(path, sizeof(path))) {
+                /* all of it checked while the game still runs: a load that fails
+                 * after the respawn has no game to go back to */
                 const char *err = access(path, R_OK) ? "no quick state saved for this game" : nc_state_compat(path);
+                err = err ? err : nc_cache_state_check(path);
                 if (err) {
                     nc_log("hakuX-linux", "savestate: %s not loaded: %s", path, err);
                 } else {
