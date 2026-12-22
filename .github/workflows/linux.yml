@@ -33,7 +33,11 @@ permissions:
 
 jobs:
   version:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    # The scheduled nightly is upstream's; here one is published by hand
+    # (workflow_dispatch).
+    if: >-
+      (github.event_name != 'schedule' || github.repository == 'portare-ch/hakuX-lr') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     permissions:
       actions: read
