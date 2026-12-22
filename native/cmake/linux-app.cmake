@@ -27,6 +27,11 @@ add_executable(hakux
   "${CMAKE_CURRENT_SOURCE_DIR}/app/linux_main.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/app/present.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/app/gamepad.c"
+  # the libretro core's options, and what applies them (app/settings.c is their frontend)
+  "${CMAKE_CURRENT_SOURCE_DIR}/app/settings.c"
+  "${CMAKE_CURRENT_SOURCE_DIR}/libretro/options.c"
+  "${CMAKE_CURRENT_SOURCE_DIR}/libretro/net.c"
+  "${CMAKE_CURRENT_SOURCE_DIR}/libretro/mic.c"
   "${NC_REPO}/hw/xbox/hle/vk/swapchain.c"
   "${NC_APU_OUT_SDL}"
 )

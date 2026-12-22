@@ -88,7 +88,9 @@ void nc_options_apply(const NcOptions *o)
 {
     /* The console's video settings: what the title may show (widescreen,
      * 480p/720p/1080i) and the cable it finds (HD modes need component). */
-    nc_kernel_set_video(o->video, o->av_pack);
+    if (o->video >= 0 || o->av_pack != NC_AV_PACK_HDTV) {    /* else as they are (hakux's settings) */
+        nc_kernel_set_video(o->video, o->av_pack);
+    }
     if (o->video >= 0) {
         nc_log("hakuX-lr-app", "video flags %08llx, AV pack %d", (unsigned long long)o->video, o->av_pack);
     }

@@ -25,8 +25,18 @@
  *   fxaa=0|1         FXAA over each frame
  *   upscale=bilinear|sgsr  how a frame smaller than the screen is scaled up
  *   states=DIR       the quick savestate: DIR/<disc name>/quick.hxs
- *   scale720=1..3    the render scale of a title in 720p (scale= unless set)
+ *   scale720=1..3    the render scale of a title in 720p (else scale=, if given)
  *   exitafter=S      leave after S seconds (tests)
+ *   cht=FILE         a RetroArch cheat file: its cheats that are on, with
+ *                    hakux_cheats=enabled
+ *   options=FILE     settings from a RetroArch core options file
+ *   hakux_...=VALUE  one of the libretro core's settings, by the same name and
+ *                    values (native/libretro/options.c)
+ *   --list-settings  those, their values and defaults, and nothing run
+ *
+ * Settings come from <data directory>/hakuX-lr.opt (RetroArch's file as it
+ * is), then options=, then the command line; the core's own options above
+ * (scale=, video=, lang=, net=, ...) win over all of them.
  *
  * Every gamepad SDL opens is player 1's, merged: a handheld's own controls
  * often show twice (the raw device, silent while InputPlumber grabs it, and
@@ -49,7 +59,9 @@
  * so. A relaunch or a state load keeps writing to the same file.
  */
 #include "native/app/app.h"
+#include "native/app/settings.h"
 #include "native/core/core.h"
+#include "native/core/mods.h"
 #include "native/core/options.h"
 #include "native/hle/hle_native.h"
 #include "native/kernel/kernel.h"
@@ -132,7 +144,9 @@ static void rumble(Uint64 now)
     static uint16_t last_l, last_r;
     static Uint64 sent;
     uint16_t l = 0, r = 0;
-    nc_pad_rumble(0, &l, &r);
+    if (nc_settings_rumble()) {
+        nc_pad_rumble(0, &l, &r);
+    }
     const bool changed = l != last_l || r != last_r;
     if (!changed && (!(l || r) || now - sent < 500)) {
         return;
@@ -268,6 +282,7 @@ static bool stop_core(unsigned timeout_ms)
     if (!g_core_started || g_core_joined) {
         return g_core_joined;
     }
+    nc_settings_stop();
     nc_core_request_stop(&g_core);
     struct timespec until;
     clock_gettime(CLOCK_REALTIME, &until);
@@ -331,7 +346,7 @@ static bool is_operand(const char *a)
     if (n && a[0] >= 'a' && a[0] <= 'z' && a[n] == '=') {
         return false;
     }
-    return strcmp(a, "uncap") && strcmp(a, "relaunch") && strcmp(a, "dash");
+    return strcmp(a, "--list-settings") && strcmp(a, "uncap") && strcmp(a, "relaunch") && strcmp(a, "dash");
 }
 
 int main(int argc, char **argv)
@@ -340,7 +355,12 @@ int main(int argc, char **argv)
     g_argv = argv;
     const char *operand[2] = {NULL, NULL};
     int operands = 0;
+    nc_settings_init();
     for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--list-settings")) {
+            nc_settings_list(stdout);
+            return 0;
+        }
         if (is_operand(argv[i]) && operands++ < 2) {
             operand[operands - 1] = argv[i];
         }
@@ -383,14 +403,35 @@ int main(int argc, char **argv)
     nc_options_init(&opt);
     nc_option(&opt, "version=" HAKUX_VERSION);   /* recorded in savestates */
     unsigned exit_after = 0;
-    int scale_720p = 0;                 /* 0: scale='s */
+    int scale_720p = 0;                 /* 0: not given */
+    bool scale = false, dash = false;
+    const char *cht = NULL;
+    char optfile[PATH_MAX + 16];
+    snprintf(optfile, sizeof(optfile), "%s/hakuX-lr.opt", data);
+    nc_settings_file(optfile);          /* if there is one */
+    for (int i = 1; i < argc; i++) {
+        if (!strncmp(argv[i], "options=", 8) && !nc_settings_file(argv[i] + 8)) {
+            fprintf(stderr, "%s: %s\n", argv[i], strerror(errno));
+            return 2;
+        }
+    }
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (is_operand(a)) {
             continue;
         }
-        if (nc_option(&opt, a)) {
+        scale |= !strncmp(a, "scale=", 6);
+        dash |= !strcmp(a, "dash");
+        if (nc_option(&opt, a) || !strncmp(a, "options=", 8)) {
             continue;                           /* the core's (native/core/options.h) */
+        }
+        const char *bad;
+        if (nc_settings_arg(a, &bad)) {
+            if (bad) {
+                fprintf(stderr, "%s: %s (hakux --list-settings)\n", a, bad);
+                return 2;
+            }
+            continue;
         }
         if (!strncmp(a, "aspect=", 7)) {
             nc_present_set_aspect(!strcmp(a + 7, "4:3")       ? NC_ASPECT_4_3
@@ -403,6 +444,8 @@ int main(int argc, char **argv)
             nc_present_set_upscale(!strcmp(a + 8, "sgsr") ? NC_UPSCALE_SGSR : NC_UPSCALE_BILINEAR);
         } else if (!strncmp(a, "states=", 7) && a[7]) {
             g_states = a + 7;
+        } else if (!strncmp(a, "cht=", 4)) {
+            cht = a + 4;
         } else if (!strncmp(a, "scale720=", 9)) {
             scale_720p = atoi(a + 9);
         } else if (!strncmp(a, "exitafter=", 10)) {
@@ -412,11 +455,6 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    nc_options_apply(&opt);
-    /* the HLE GPU has a scale of its own for 720p, 1x unless told: scale= is for
-     * every title here */
-    nc_hle_set_render_scale_720p(scale_720p > 0 ? scale_720p : hle_host_render_scale());
-    nc_present_set_widescreen(opt.video >= 0 && (opt.video & NC_VIDEO_WIDESCREEN));
     nc_log("hakuX-linux", "hakuX %s: disc %s, data %s", HAKUX_VERSION, g_disc, data);
 
     /* our own SIGTERM/SIGINT (below): SDL's would turn them into a quit event
@@ -431,6 +469,26 @@ int main(int argc, char **argv)
      * the game runs on, its sound drained unheard */
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         nc_log("hakuX-linux", "SDL audio: %s", SDL_GetError());
+    }
+    /* the settings (Screen Format's Auto asks for the display), then the core's
+     * own options again, over them */
+    nc_settings_apply(data, dash);
+    for (int i = 1; i < argc; i++) {
+        if (!is_operand(argv[i])) {
+            nc_option(&opt, argv[i]);
+        }
+    }
+    nc_options_apply(&opt);
+    /* the HLE GPU has a scale of its own for 720p: scale= is for every title */
+    if (scale_720p > 0 || (scale && !nc_settings_given("hakux_render_scale_720p"))) {
+        nc_hle_set_render_scale_720p(scale_720p > 0 ? scale_720p : hle_host_render_scale());
+    }
+    if (opt.video >= 0) {               /* the launcher's screen, not Auto's */
+        nc_mods_set_screen_hook(NULL);
+        nc_present_set_widescreen(opt.video & NC_VIDEO_WIDESCREEN);
+    }
+    if (cht && !nc_settings_cheats(cht)) {
+        nc_log("hakuX-linux", "%s: %s", cht, strerror(errno));
     }
     const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     const int ww = dm ? dm->w : 1280, wh = dm ? dm->h : 960;
@@ -516,6 +574,7 @@ int main(int argc, char **argv)
         }
         nc_pad_set(0, &s);
         rumble(SDL_GetTicks());
+        nc_settings_run();
 
         if (!nc_present_frame(win)) {
             SDL_Delay(8);               /* nothing to wait for the panel on */

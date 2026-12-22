@@ -12,6 +12,11 @@ for RetroForge.
   rumble on all of them. Options are the core's plus the picture's shape,
   FXAA, upscaling and a render scale for 720p titles (`scale720=`, else
   `scale=`). Released as `hakux-0.39.1-rf.1-standalone-aarch64`.
+- **The core's settings** — Every core option RetroArch shows works here by the
+  same name (`hakux_render_scale=2`), on the command line or in RetroArch's own
+  `hakuX-lr.opt` in the data directory. `cht=FILE` loads a RetroArch cheat file.
+  `hakux --list-settings` lists them. Without `video=`, 480p, Screen Format's
+  Auto and console drive timing are on now, as in RetroArch.
 - **Quick savestate** — `states=DIR` keeps one state per game; F5 loads it,
   Shift+F5 saves it. A state is checked in full before the running game stops.
 - **Clean exit** — SIGTERM and Ctrl+Q stop the core and sync the hard disk

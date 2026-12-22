@@ -309,12 +309,35 @@ E: drive with the game saves), `cache/` (shader and pipeline caches) and
 `hakux.log`: the core's log goes there, the previous run's kept as
 `hakux.log.1`, unless stderr is a terminal or `HAKUX_LOG=stderr`. Options are the core's
 (`native/core/options.h`) plus `aspect=`, `fxaa=`, `upscale=`, `scale720=`
-(1-3, a 720p title's render scale; `scale=` unless set), `states=DIR`
+(1-3, a 720p title's render scale; else `scale=`, if given), `states=DIR`
 (the quick savestate, `DIR/<disc name>/quick.hxs`) and `exitafter=`. F5 loads
 the quick state, Shift+F5 saves it, Ctrl+Q leaves; SIGTERM leaves after the
 core halts and the hard disk is synced. A title's relaunch or a state load
 runs hakux again in the same process. Releases carry it as
 `hakux-<version>-standalone-<arch>`.
+
+### Settings
+
+Every core option of the libretro core (the table below) is a setting here,
+by the same name and values:
+
+```sh
+hakux hakux_render_scale=2 hakux_screen_format=widescreen game.iso data
+hakux --list-settings                 # the names, values and defaults
+```
+
+They can also be in `hakuX-lr.opt` in the data directory, or in the file
+`options=FILE` names. Both are RetroArch's core options format, so its own
+`hakuX-lr.opt` works as it is. The command line wins over `options=`, which
+wins over the data directory's file. The core's own options (`scale=`,
+`video=`, `lang=`, `net=`, `cheats=`, ...) win over the settings.
+
+Defaults are the libretro core's except four: `hakux_render_scale=1`,
+`hakux_crop_overscan=disabled`, `hakux_rumble=enabled` and
+`hakux_network=disabled`. A setting takes effect when hakux starts.
+`lan-peers.txt` and `insignia-dns.txt` go in the data directory, and the
+Communicator hears SDL's default microphone. With `hakux_cheats=enabled`,
+`cht=FILE` loads a RetroArch cheat file's cheats and XBE patches that are on.
 
 ## The libretro core
 
