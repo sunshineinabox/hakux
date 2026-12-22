@@ -23,8 +23,13 @@ bool nc_present_frame(HleWindow *win);
 enum { NC_ASPECT_AUTO, NC_ASPECT_4_3, NC_ASPECT_16_9, NC_ASPECT_STRETCH };
 void nc_present_set_aspect(int mode);
 /* The console is set to widescreen: auto shows a 4:3-sized frame as 16:9
- * (a widescreen title renders anamorphic into it). */
+ * (a widescreen title renders anamorphic into it). Any thread. */
 void nc_present_set_widescreen(bool on);
+/* The TV overscan border (3.75% of each edge) of a standard-definition frame
+ * left out. */
+void nc_present_set_crop(bool on);
+/* Every refresh presented, also with nothing new to show (recorders). */
+void nc_present_set_repeat(bool on);
 /* FXAA over each frame before it's scaled to the window. */
 void nc_present_set_fxaa(bool on);
 /* A frame smaller than its place in the window: scaled up bilinearly, or by

@@ -114,11 +114,18 @@ static const char k_vs[] =
  * a channel's 256 after another's, as gamma.c's) */
 static const char k_fs_head[] =
     "#version 450\n"
-    "layout(push_constant) uniform P { vec4 rect; vec4 extra; vec4 rot; } pc;\n"
+    "layout(push_constant) uniform P { vec4 rect; vec4 extra; vec4 rot; float edge; } pc;\n"
     "layout(set = 0, binding = 0) uniform sampler2D u_tex;\n"
     "layout(set = 0, binding = 1, std140) uniform G { uvec4 w[48]; } g;\n"
     "layout(location = 0) in vec2 v_uv;\n"
     "layout(location = 0) out vec4 o;\n"
+    /* a place to sample kept off the cropped edge (hle_present_crop), whose
+     * pixels the filters would blend in: m, how near to it in pixels */
+    "vec2 inside(vec2 uv, float m) {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 e = floor(pc.edge * size + 0.01) + m;\n"
+    "  return pc.edge > 0.0 ? clamp(uv, e / size, 1.0 - e / size) : uv;\n"
+    "}\n"
     "uint lut(uint i) {\n"
     "  uint word = g.w[i >> 4][(i >> 2) & 3u];\n"
     "  return (word >> ((i & 3u) * 8u)) & 0xFFu;\n"
@@ -129,7 +136,7 @@ static const char k_fs_head[] =
     "}\n";
 static const char k_fs_bilinear[] =
     "void main() {\n"
-    "  o = ramp(texture(u_tex, v_uv).rgb);\n"
+    "  o = ramp(texture(u_tex, inside(v_uv, 0.5)).rgb);\n"
     "}\n";
 /* Down: each window pixel covers extra.xy frame pixels (at most 6 a side
  * counted), each weighted by how much of it it covers: a box filter (on an
@@ -139,14 +146,14 @@ static const char k_fs_area[] =
     "  vec2 size = vec2(textureSize(u_tex, 0));\n"
     "  vec2 r = clamp(pc.extra.xy, vec2(1.0), vec2(6.0));\n"
     "  vec2 lo = v_uv * size - 0.5 * r, hi = lo + r;\n"
-    "  ivec2 i0 = ivec2(floor(lo)), i1 = ivec2(ceil(hi)) - 1, top = ivec2(size) - 1;\n"
+    "  ivec2 i0 = ivec2(floor(lo)), i1 = ivec2(ceil(hi)) - 1, edge = ivec2(floor(pc.edge * size + 0.01)), top = ivec2(size) - 1 - edge;\n"
     "  vec3 sum = vec3(0.0);\n"
     "  float wsum = 0.0;\n"
     "  for (int y = i0.y; y <= i1.y; y++) {\n"
     "    float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));\n"
     "    for (int x = i0.x; x <= i1.x; x++) {\n"
     "      float w = (min(hi.x, float(x + 1)) - max(lo.x, float(x))) * wy;\n"
-    "      sum += w * texelFetch(u_tex, clamp(ivec2(x, y), ivec2(0), top), 0).rgb;\n"
+    "      sum += w * texelFetch(u_tex, clamp(ivec2(x, y), edge, top), 0).rgb;\n"
     "      wsum += w;\n"
     "    }\n"
     "  }\n"
@@ -158,12 +165,12 @@ static const char k_fs_fxaa[] =
     "const float EDGE_THRESHOLD = 0.063, EDGE_THRESHOLD_MIN = 0.0, SUBPIX = 0.0;\n"
     "const float STEP[12] = float[12](1.5, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 4.0, 8.0, 8.0);\n"
     "float luma(vec3 c) { return dot(c, vec3(0.2126729, 0.7151522, 0.0721750)); }\n"
-    "float luma_at(vec2 p) { return luma(textureLod(u_tex, p, 0.0).rgb); }\n"
+    "float luma_at(vec2 p) { return luma(textureLod(u_tex, inside(p, 0.5), 0.0).rgb); }\n"
     "#define LUMA_OFF(x, y) luma(textureLodOffset(u_tex, posM, 0.0, ivec2(x, y)).rgb)\n"
     "void main() {\n"
     "  vec2 rcp = 1.0 / vec2(textureSize(u_tex, 0));\n"
     "  vec2 posM = v_uv;\n"
-    "  vec3 rgbM = textureLod(u_tex, posM, 0.0).rgb;\n"
+    "  vec3 rgbM = textureLod(u_tex, inside(posM, 0.5), 0.0).rgb;\n"
     "  float lumaM = luma(rgbM);\n"
     "  float lumaS = LUMA_OFF(0, 1), lumaE = LUMA_OFF(1, 0), lumaN = LUMA_OFF(0, -1), lumaW = LUMA_OFF(-1, 0);\n"
     "  float rangeMax = max(max(lumaN, lumaW), max(lumaE, max(lumaS, lumaM)));\n"
@@ -219,7 +226,7 @@ static const char k_fs_fxaa[] =
     "  float pixelOffset = goodSpan ? 0.5 - min(dstN, dstP) / (dstN + dstP) : 0.0;\n"
     "  float offset = max(pixelOffset, subpixF * subpixF * SUBPIX);\n"
     "  if (horzSpan) posM.y += offset * lengthSign; else posM.x += offset * lengthSign;\n"
-    "  o = vec4(textureLod(u_tex, posM, 0.0).rgb, 1.0);\n"
+    "  o = vec4(textureLod(u_tex, inside(posM, 0.5), 0.0).rgb, 1.0);\n"
     "}\n";
 /* Snapdragon Game Super Resolution 1: Qualcomm's sgsr1_shader_mobile.frag
  * (RGBA mode: green as luma), with our input, output and ramp; ViewportInfo
@@ -249,19 +256,19 @@ static const char k_fs_sgsr[] =
     "  float edgeSharpness = EdgeSharpness;\n"
     "  vec4 ViewportInfo = pc.extra;\n"
     "  vec4 color;\n"
-    "  color.xyz = textureLod(u_tex, v_uv, 0.0).xyz;\n"
+    "  color.xyz = textureLod(u_tex, inside(v_uv, 0.5), 0.0).xyz;\n"
     "  vec2 imgCoord = ((v_uv * ViewportInfo.zw) + vec2(-0.5, 0.5));\n"
     "  vec2 imgCoordPixel = floor(imgCoord);\n"
     "  vec2 coord = (imgCoordPixel * ViewportInfo.xy);\n"
     "  vec2 pl = (imgCoord + (-imgCoordPixel));\n"
-    "  vec4 left = textureGather(u_tex, coord, mode);\n"
+    "  vec4 left = textureGather(u_tex, inside(coord, 1.0), mode);\n"
     "  float edgeVote = abs(left.z - left.y) + abs(color[mode] - left.y) + abs(color[mode] - left.z);\n"
     "  if (edgeVote > edgeThreshold) {\n"
     "    coord.x += ViewportInfo.x;\n"
-    "    vec4 right = textureGather(u_tex, coord + vec2(ViewportInfo.x, 0.0), mode);\n"
+    "    vec4 right = textureGather(u_tex, inside(coord + vec2(ViewportInfo.x, 0.0), 1.0), mode);\n"
     "    vec4 upDown;\n"
-    "    upDown.xy = textureGather(u_tex, coord + vec2(0.0, -ViewportInfo.y), mode).wz;\n"
-    "    upDown.zw = textureGather(u_tex, coord + vec2(0.0, ViewportInfo.y), mode).yx;\n"
+    "    upDown.xy = textureGather(u_tex, inside(coord + vec2(0.0, -ViewportInfo.y), 1.0), mode).wz;\n"
+    "    upDown.zw = textureGather(u_tex, inside(coord + vec2(0.0, ViewportInfo.y), 1.0), mode).yx;\n"
     "    float mean = (left.y + left.z + right.x + right.w) * 0.25;\n"
     "    left = left - vec4(mean);\n"
     "    right = right - vec4(mean);\n"
@@ -382,7 +389,7 @@ static bool init(void)
         T.vkCreateDescriptorSetLayout(g_hvk.dev, &dci, NULL, &g_ps.dsl) != VK_SUCCESS) {
         return false;
     }
-    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48 };
+    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 52 };
     VkPipelineLayoutCreateInfo lci = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
         .pSetLayouts = &g_ps.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
@@ -860,7 +867,7 @@ static void barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImage
 
 /* A quad of pipeline p over rect (clip space) into the rendering open. */
 static void quad(VkCommandBuffer cb, PsFrame *f, unsigned set, VkPipeline p, VkImageView src,
-                 const float pc[12], uint32_t w, uint32_t h)
+                 const float pc[13], uint32_t w, uint32_t h, const VkRect2D *clip)
 {
     VkDescriptorImageInfo ii = { g_ps.smp, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
     VkDescriptorBufferInfo bi = { g_ps.ubo, (VkDeviceSize)(f - g_ps.fr) * PS_RAMP, 768 };
@@ -874,9 +881,9 @@ static void quad(VkCommandBuffer cb, PsFrame *f, unsigned set, VkPipeline p, VkI
     VkRect2D sc = { { 0, 0 }, { w, h } };
     T.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
     T.vkCmdSetViewport(cb, 0, 1, &vp);
-    T.vkCmdSetScissor(cb, 0, 1, &sc);
+    T.vkCmdSetScissor(cb, 0, 1, clip ? clip : &sc);
     T.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ps.pl, 0, 1, &f->set[set], 0, NULL);
-    T.vkCmdPushConstants(cb, g_ps.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, pc);
+    T.vkCmdPushConstants(cb, g_ps.pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 52, pc);
     T.vkCmdDraw(cb, 4, 1, 0, 0);
 }
 
@@ -890,6 +897,13 @@ static void rendering(VkCommandBuffer cb, VkImageView v, uint32_t w, uint32_t h,
     VkRenderingInfo ri = { .sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = { { 0, 0 }, { w, h } },
                            .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &ca };
     T.vkCmdBeginRendering(cb, &ri);
+}
+
+static float g_crop;            /* hle_present_crop's */
+
+void hle_present_crop(float edge)
+{
+    g_crop = edge;
 }
 
 /* How the frame meets the window, logged when that changes. */
@@ -953,8 +967,8 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
                 rendering(cb, g_ps.fx_view, g_ps.f.w, g_ps.f.h, false);
-                static const float whole[12] = { -1.0f, -1.0f, 1.0f, 1.0f, 0, 0, 0, 0, 1.0f, 0, 0, 1.0f };
-                quad(cb, f, 1, g_ps.pipe[P_FXAA], g_ps.f.view, whole, g_ps.f.w, g_ps.f.h);
+                const float whole[13] = { -1.0f, -1.0f, 1.0f, 1.0f, 0, 0, 0, 0, 1.0f, 0, 0, 1.0f, g_crop };
+                quad(cb, f, 1, g_ps.pipe[P_FXAA], g_ps.f.view, whole, g_ps.f.w, g_ps.f.h, NULL);
                 T.vkCmdEndRendering(cb);
                 barrier(cb, g_ps.fx_img, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -972,12 +986,20 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     rendering(cb, g_ps.view[g_ps.idx], iw, ih, true);
     if (g_ps.have) {
+        /* cropped: the frame drawn larger, clipped to its place (in the
+         * image's own axes, the panel turned or not) */
+        const float hx = g_ps.rot[0] != 0.0f ? sx : sy, hy = g_ps.rot[0] != 0.0f ? sy : sx;
+        const uint32_t cw = MIN((uint32_t)(hx * (float)iw + 0.5f), iw), ch = MIN((uint32_t)(hy * (float)ih + 0.5f), ih);
+        const VkRect2D clip = { { (int32_t)((iw - cw) / 2), (int32_t)((ih - ch) / 2) }, { cw, ch } };
+        sx /= 1.0f - 2.0f * g_crop;
+        sy /= 1.0f - 2.0f * g_crop;
         /* the frame's pixels per window pixel: over 1 (either axis) averaged
          * down, under 1 scaled up as chosen */
         const float vw = sx * (float)ww, vh = sy * (float)wh;
         const float rx = (float)g_ps.f.w / vw, ry = (float)g_ps.f.h / vh;
         unsigned p = P_BILINEAR;
-        float pc[12] = { -sx, -sy, sx, sy, 0.0f, 0.0f, 0.0f, 0.0f, g_ps.rot[0], g_ps.rot[1], g_ps.rot[2], g_ps.rot[3] };
+        float pc[13] = { -sx, -sy, sx, sy, 0.0f, 0.0f, 0.0f, 0.0f, g_ps.rot[0], g_ps.rot[1], g_ps.rot[2], g_ps.rot[3],
+                         g_crop };
         if ((rx > 1.01f || ry > 1.01f) && average && g_ps.pipe[P_AREA]) {
             p = P_AREA;
             pc[4] = rx;
@@ -989,7 +1011,7 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
             pc[6] = (float)g_ps.f.w;
             pc[7] = (float)g_ps.f.h;
         }
-        quad(cb, f, 0, g_ps.pipe[p], src, pc, iw, ih);
+        quad(cb, f, 0, g_ps.pipe[p], src, pc, iw, ih, g_crop > 0.0f ? &clip : NULL);
         log_path(p, fxaa_done, (uint32_t)(vw + 0.5f), (uint32_t)(vh + 0.5f));
     }
     T.vkCmdEndRendering(cb);
