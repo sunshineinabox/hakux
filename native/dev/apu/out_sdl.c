@@ -13,6 +13,7 @@
  * SDL's pause, resume and open are never called with g_out.mu held.
  */
 #include "native/dev/apu/apu_int.h"
+#include "native/dev/usb.h"
 
 #include <SDL3/SDL.h>
 
@@ -87,14 +88,37 @@ static void fill(uint8_t *out, int bytes)
     pthread_cond_broadcast(g_out.wake);
 }
 
+/* Player 1's Communicator's headphone mixed in, 3 dB down in each channel, as
+ * the libretro core's (libretro/audio.c); nothing without one. */
+#define VOICE_GAIN 23198    /* -3 dB, Q15 */
+
+static int16_t sat16(int v)
+{
+    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+}
+
+static void voice_mix(int16_t *pcm, int frames)
+{
+    static int16_t voice[4096];
+    const int n = nc_xblc_phone_read(0, voice, MIN(frames, 4096), OUT_RATE);
+    for (int i = 0; i < n; i++) {
+        const int v = voice[i] * VOICE_GAIN >> 15;
+        pcm[2 * i] = sat16(pcm[2 * i] + v);
+        pcm[2 * i + 1] = sat16(pcm[2 * i + 1] + v);
+    }
+}
+
 /* SDL's audio thread: the device wants `more` bytes. */
 static void SDLCALL on_data(void *user, SDL_AudioStream *s, int more, int total)
 {
-    static uint8_t buf[16384];
+    static _Alignas(int16_t) uint8_t buf[16384];
     pthread_mutex_lock(&g_out.mu);
     while (more > 0) {
         const int n = MIN(more, (int)sizeof(buf));
         fill(buf, n);
+        if (!g_out.app_paused && !nc_paused()) {
+            voice_mix((int16_t *)buf, n / OUT_FRAME_BYTES);
+        }
         SDL_PutAudioStreamData(s, buf, n);
         more -= n;
     }
